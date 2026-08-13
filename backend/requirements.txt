@@ -9,7 +9,10 @@ python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
 python-dotenv==1.0.0
 aiofiles==23.2.1
-httpx==0.28.1
+# httpx 0.28 removed the `app=` shortcut that Starlette 0.27's TestClient
+# (pulled in by fastapi 0.104.1) relies on; pin to the last 0.27.x so the
+# test suite's TestClient and httpx.ASGITransport paths both work.
+httpx==0.27.2
 openai==1.3.7
 chromadb==0.5.20
 sentence-transformers==3.1.1
