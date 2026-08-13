@@ -119,7 +119,7 @@ def _normalize_speech_text(text: str) -> str:
     normalized = re.sub(r"```.*?```", " ", text, flags=re.DOTALL)
     normalized = re.sub(r"`([^`]*)`", r"\1", normalized)
     normalized = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", normalized)
-    normalized = re.sub(r"(^|\n)\s{0,3}#{1,6}\s*", r"\1", normalized)
+    normalized = re.sub(r"(^|\n)\s*#{1,6}\s*", r"\1", normalized)
     normalized = re.sub(r"(^|\n)\s*[-*+]\s+", r"\1", normalized)
     normalized = re.sub(r"(^|\n)\s*\d+\.\s+", r"\1", normalized)
     normalized = re.sub(r"\s+", " ", normalized)
