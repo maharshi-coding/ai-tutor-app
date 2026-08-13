@@ -272,7 +272,7 @@ export default function ProfilePage() {
                     href="/dashboard"
                     className="mt-2 inline-block font-semibold text-emerald-200 hover:text-emerald-100"
                   >
-                    Jump into a course ->
+                    Jump into a course &rarr;
                   </Link>
                 </div>
               ) : null}
