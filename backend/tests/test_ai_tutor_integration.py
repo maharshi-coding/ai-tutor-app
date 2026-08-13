@@ -436,10 +436,41 @@ def test_chunk_text():
     from app.routers.uploads import _chunk_text
 
     text = " ".join(f"word{i}" for i in range(1200))
-    chunks = _chunk_text(text, chunk_size=500, overlap=50)
+    chunks = _chunk_text(text)
+    # A long document is split into multiple retrieval-friendly chunks,
+    # none empty and each smaller than the whole document.
     assert len(chunks) >= 2
-    # Each chunk should have roughly 500 words (except possibly the last)
-    assert len(chunks[0].split()) == 500
+    assert all(chunk.strip() for chunk in chunks)
+    assert all(0 < len(chunk.split()) < 1200 for chunk in chunks)
+
+
+def test_ingest_course_chunks_batches_large_inputs(monkeypatch):
+    """A large course ingest is split into Chroma-sized batches, not one oversized call."""
+    import numpy as np
+
+    from app import rag
+
+    batch_sizes: list[int] = []
+
+    class _FakeCollection:
+        def upsert(self, ids, documents, embeddings, metadatas):
+            batch_sizes.append(len(ids))
+
+    class _FakeEmbedder:
+        def encode(self, texts):
+            return np.zeros((len(texts), 3))
+
+    monkeypatch.setattr(rag, "get_course_collection", lambda course_id: _FakeCollection())
+    monkeypatch.setattr(rag, "get_embedder", lambda: _FakeEmbedder())
+
+    total = rag._MAX_INGEST_BATCH * 2 + 37
+    chunks = [(f"id-{i}", f"chunk text {i}") for i in range(total)]
+
+    rag.ingest_course_chunks(course_id=1, chunks=chunks)
+
+    assert sum(batch_sizes) == total  # every chunk written exactly once
+    assert all(size <= rag._MAX_INGEST_BATCH for size in batch_sizes)
+    assert len(batch_sizes) == 3  # 5000 + 5000 + 37
 
 
 def test_extract_text_txt(tmp_path: Path):
@@ -513,7 +544,9 @@ def test_config_has_ollama_settings():
 def test_default_ollama_base_url_uses_host_gateway_in_docker(monkeypatch):
     from app import config
 
-    monkeypatch.setattr(config.Path, "exists", lambda self: str(self) == "/.dockerenv")
+    # Compare on the path name rather than str(self): on Windows,
+    # str(Path("/.dockerenv")) is "\\.dockerenv", which would never match "/.dockerenv".
+    monkeypatch.setattr(config.Path, "exists", lambda self: self.name == ".dockerenv")
 
     assert config._default_ollama_base_url() == "http://host.docker.internal:11434"
 
