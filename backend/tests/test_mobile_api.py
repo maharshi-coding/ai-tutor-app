@@ -12,6 +12,7 @@ The current mobile contract depends on:
 Runs without Docker or heavyweight ML dependencies by patching optional imports.
 """
 
+import importlib
 import os
 import sys
 import types
@@ -26,37 +27,54 @@ def _make_mock_module(name: str, **attrs) -> types.ModuleType:
     return module
 
 
-chromadb_mock = _make_mock_module("chromadb")
-chromadb_mock.PersistentClient = MagicMock(return_value=MagicMock())
-chromadb_mock.Client = MagicMock
-chroma_settings = _make_mock_module("chromadb.config", Settings=MagicMock())
-chromadb_mock.config = chroma_settings
-sys.modules["chromadb"] = chromadb_mock
-sys.modules["chromadb.config"] = chroma_settings
+def _module_available(name: str) -> bool:
+    """True when the real package is importable in this environment."""
+    try:
+        importlib.import_module(name)
+        return True
+    except Exception:
+        return False
 
-st_mock = _make_mock_module(
-    "sentence_transformers",
-    SentenceTransformer=MagicMock(
-        return_value=MagicMock(encode=MagicMock(return_value=[[0.1, 0.2, 0.3]]))
-    ),
-)
-sys.modules["sentence_transformers"] = st_mock
 
-fitz_mock = _make_mock_module("fitz")
-sys.modules["fitz"] = fitz_mock
+# These heavyweight/optional packages are stubbed ONLY when they are not
+# installed, so these tests still run in a lean environment. When the real
+# packages are present we must NOT clobber sys.modules, or we corrupt it for
+# the rest of the pytest session (e.g. replacing the real PIL breaks the Hedra
+# avatar tests that legitimately render PNGs).
+if not _module_available("chromadb"):
+    chromadb_mock = _make_mock_module("chromadb")
+    chromadb_mock.PersistentClient = MagicMock(return_value=MagicMock())
+    chromadb_mock.Client = MagicMock
+    chroma_settings = _make_mock_module("chromadb.config", Settings=MagicMock())
+    chromadb_mock.config = chroma_settings
+    sys.modules["chromadb"] = chromadb_mock
+    sys.modules["chromadb.config"] = chroma_settings
 
-docx_mock = _make_mock_module("docx")
-sys.modules["docx"] = docx_mock
+if not _module_available("sentence_transformers"):
+    st_mock = _make_mock_module(
+        "sentence_transformers",
+        SentenceTransformer=MagicMock(
+            return_value=MagicMock(encode=MagicMock(return_value=[[0.1, 0.2, 0.3]]))
+        ),
+    )
+    sys.modules["sentence_transformers"] = st_mock
 
-replicate_mock = _make_mock_module("replicate")
-sys.modules["replicate"] = replicate_mock
+if not _module_available("fitz"):
+    sys.modules["fitz"] = _make_mock_module("fitz")
 
-pil_mock = _make_mock_module("PIL")
-pil_mock.Image = MagicMock()
-pil_mock.ImageEnhance = MagicMock()
-pil_mock.ImageFilter = MagicMock()
-pil_mock.ImageOps = MagicMock()
-sys.modules["PIL"] = pil_mock
+if not _module_available("docx"):
+    sys.modules["docx"] = _make_mock_module("docx")
+
+if not _module_available("replicate"):
+    sys.modules["replicate"] = _make_mock_module("replicate")
+
+if not _module_available("PIL"):
+    pil_mock = _make_mock_module("PIL")
+    pil_mock.Image = MagicMock()
+    pil_mock.ImageEnhance = MagicMock()
+    pil_mock.ImageFilter = MagicMock()
+    pil_mock.ImageOps = MagicMock()
+    sys.modules["PIL"] = pil_mock
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_mobile.db")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-mobile-tests")

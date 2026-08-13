@@ -188,6 +188,10 @@ export default function CoursePage() {
           throw new Error('Local avatar generation did not return a video job id.')
         }
 
+        if (!resolvedVideoUrl) {
+          throw new Error('Avatar generation did not return a playable video URL.')
+        }
+
         setAvatarVideoUrl(toAbsoluteUrl(resolvedVideoUrl))
         setRetryAvatarText(null)
         await loadAvatarConfig()

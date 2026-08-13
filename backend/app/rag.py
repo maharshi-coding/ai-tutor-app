@@ -14,6 +14,8 @@ except Exception:  # pragma: no cover - optional dependency
 
 _EMBED_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 _CHROMA_DIR = Path("./rag_data")
+# Chroma caps a single add/upsert at ~5461 records; stay safely under it.
+_MAX_INGEST_BATCH = 5000
 
 _embedder: Optional[SentenceTransformer] = None
 _client: Optional[chromadb.Client] = None
@@ -167,21 +169,18 @@ def ingest_course_chunks(
     embeddings = embedder.encode(texts).tolist()
     cleaned_metadatas = [metadata or {} for metadata in metadatas]
 
-    if hasattr(collection, "upsert"):
-        collection.upsert(
-            ids=ids,
-            documents=texts,
-            embeddings=embeddings,
-            metadatas=cleaned_metadatas,
+    # Chroma rejects a single add/upsert larger than its max batch size
+    # (~5461). Seeding a full course easily exceeds that, so write in batches
+    # that stay safely under the limit instead of failing the whole ingest.
+    write = collection.upsert if hasattr(collection, "upsert") else collection.add
+    for start in range(0, len(ids), _MAX_INGEST_BATCH):
+        end = start + _MAX_INGEST_BATCH
+        write(
+            ids=ids[start:end],
+            documents=texts[start:end],
+            embeddings=embeddings[start:end],
+            metadatas=cleaned_metadatas[start:end],
         )
-        return
-
-    collection.add(
-        ids=ids,
-        documents=texts,
-        embeddings=embeddings,
-        metadatas=cleaned_metadatas,
-    )
 
 
 def delete_course_chunks(course_id: int, chunk_ids: List[str]) -> None:
